@@ -1,5 +1,6 @@
 import {
   boolean,
+  customType,
   doublePrecision,
   index,
   integer,
@@ -11,6 +12,18 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
+
+const vector = customType<{ data: number[]; driverData: string }>({
+  dataType() {
+    return 'vector(1024)';
+  },
+  toDriver(value: number[]): string {
+    return `[${value.join(',')}]`;
+  },
+  fromDriver(value: string): number[] {
+    return value.slice(1, -1).split(',').map(Number);
+  },
+});
 import type {
   AlchemyFormulaBlueprint,
   AlchemyFormulaMastery,
@@ -752,5 +765,202 @@ export const creationProducts = pgTable(
       table.cultivatorId,
       table.isEquipped,
     ),
+  ],
+);
+
+// ===== 天道模拟 =====
+
+export const simulations = pgTable(
+  'wanjiedaoyou_simulations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull(),
+
+    name: varchar('name', { length: 200 }).notNull(),
+    mode: varchar('mode', { length: 20 }).notNull(), // template | novel_import
+    worldTemplate: jsonb('world_template').notNull(),
+
+    currentWorldTime: varchar('current_world_time', { length: 100 })
+      .notNull()
+      .default('元年一月'),
+    currentRound: integer('current_round').notNull().default(0),
+    worldChronicle: text('world_chronicle').notNull().default(''),
+    status: varchar('status', { length: 20 }).notNull().default('active'),
+
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index('simulations_user_status_idx').on(table.userId, table.status),
+  ],
+);
+
+export const characterMemories = pgTable(
+  'wanjiedaoyou_character_memories',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    characterId: uuid('character_id')
+      .references(() => cultivators.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    memoryType: varchar('memory_type', { length: 20 }).notNull(),
+    level: integer('level').notNull().default(0),
+
+    title: varchar('title', { length: 300 }).notNull(),
+    content: text('content').notNull(),
+    contentLength: integer('content_length').notNull(),
+
+    importance: doublePrecision('importance').notNull().default(0.5),
+    emotionalIntensity: doublePrecision('emotional_intensity').default(0),
+    recallCount: integer('recall_count').notNull().default(0),
+    clarity: doublePrecision('clarity').notNull().default(1.0),
+    confidence: doublePrecision('confidence').notNull().default(1.0),
+    secrecy: integer('secrecy').notNull().default(0),
+
+    worldTime: varchar('world_time', { length: 100 }),
+    lastRecalledAt: timestamp('last_recalled_at'),
+    lastRecalledWorldTime: varchar('last_recalled_world_time', {
+      length: 100,
+    }),
+
+    sourceEventId: uuid('source_event_id'),
+    relatedCharacterIds: jsonb('related_character_ids').default([]),
+    relatedLocationIds: jsonb('related_location_ids').default([]),
+    tags: jsonb('tags').default([]),
+    embedding: vector('embedding'),
+
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index('memories_character_type_level_idx').on(
+      table.characterId,
+      table.memoryType,
+      table.level,
+    ),
+    index('memories_character_importance_idx').on(
+      table.characterId,
+      table.importance,
+    ),
+    index('memories_character_recall_idx').on(
+      table.characterId,
+      table.recallCount,
+    ),
+    index('memories_source_event_idx').on(table.sourceEventId),
+  ],
+);
+
+export const worldEvents = pgTable(
+  'wanjiedaoyou_world_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    simulationId: uuid('simulation_id')
+      .references(() => simulations.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    eventType: varchar('event_type', { length: 50 }).notNull(),
+    worldTime: varchar('world_time', { length: 100 }).notNull(),
+    locationId: varchar('location_id', { length: 100 }),
+
+    objectiveFacts: jsonb('objective_facts').notNull(),
+    publicSummary: text('public_summary').notNull(),
+    privateSummary: text('private_summary'),
+
+    participants: jsonb('participants').notNull().default([]),
+    stateChanges: jsonb('state_changes').notNull().default([]),
+    memoryWritePlan: jsonb('memory_write_plan').notNull().default([]),
+
+    causedByEventId: uuid('caused_by_event_id'),
+    probability: doublePrecision('probability'),
+    roll: doublePrecision('roll'),
+
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('world_events_simulation_time_idx').on(
+      table.simulationId,
+      table.worldTime,
+    ),
+    index('world_events_simulation_type_idx').on(
+      table.simulationId,
+      table.eventType,
+    ),
+  ],
+);
+
+export const characterKnowledge = pgTable(
+  'wanjiedaoyou_character_knowledge',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    characterId: uuid('character_id')
+      .references(() => cultivators.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    factId: varchar('fact_id', { length: 200 }).notNull(),
+    factContent: text('fact_content').notNull(),
+    source: varchar('source', { length: 50 }).notNull(),
+    confidence: doublePrecision('confidence').notNull().default(0.8),
+    isFalseBelief: boolean('is_false_belief').notNull().default(false),
+    secrecy: integer('secrecy').notNull().default(0),
+
+    learnedAtWorldTime: varchar('learned_at_world_time', {
+      length: 100,
+    }),
+    sourceEventId: uuid('source_event_id'),
+
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('knowledge_character_fact_idx').on(
+      table.characterId,
+      table.factId,
+    ),
+    index('knowledge_character_source_idx').on(
+      table.characterId,
+      table.source,
+    ),
+  ],
+);
+
+export const characterRelations = pgTable(
+  'wanjiedaoyou_character_relations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    fromCharacterId: uuid('from_character_id')
+      .references(() => cultivators.id, { onDelete: 'cascade' })
+      .notNull(),
+    toCharacterId: uuid('to_character_id')
+      .references(() => cultivators.id, { onDelete: 'cascade' })
+      .notNull(),
+
+    trust: integer('trust').notNull().default(50),
+    favorability: integer('favorability').notNull().default(50),
+    fear: integer('fear').notNull().default(0),
+    grudge: integer('grudge').notNull().default(0),
+    jealousy: integer('jealousy').notNull().default(0),
+    debt: integer('debt').notNull().default(0),
+
+    relationLabel: varchar('relation_label', { length: 50 }),
+    lastInteractionSummary: text('last_interaction_summary'),
+    secretLeverage: text('secret_leverage'),
+
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('relations_from_to_idx').on(
+      table.fromCharacterId,
+      table.toCharacterId,
+    ),
+    index('relations_to_idx').on(table.toCharacterId),
   ],
 );

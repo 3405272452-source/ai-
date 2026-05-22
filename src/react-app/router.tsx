@@ -469,6 +469,41 @@ export const router = createBrowserRouter(
               )}
             />
             <Route
+              path="simulation"
+              lazy={lazyRoute(
+                () => import('@app/routes/game/simulation/route'),
+              )}
+              handle={scene(
+                {
+                  id: 'simulation-list',
+                  presentation: 'service',
+                  summary: '天道模拟：创建并管理修仙世界模拟。',
+                },
+                '天道模拟',
+              )}
+            />
+            <Route
+              path="simulation/new"
+              lazy={lazyRoute(
+                () => import('@app/routes/game/simulation/new/route'),
+              )}
+              handle={title('开辟新世界')}
+            />
+            <Route
+              path="simulation/import-novel"
+              lazy={lazyRoute(
+                () => import('@app/routes/game/simulation/import-novel/route'),
+              )}
+              handle={title('小说导入')}
+            />
+            <Route
+              path="simulation/:id"
+              lazy={lazyRoute(
+                () => import('@app/routes/game/simulation/detail/route'),
+              )}
+              handle={title('世界推演')}
+            />
+            <Route
               path="settings/feedback"
               lazy={lazyRoute(
                 () => import('@app/routes/game/settings/feedback/route'),

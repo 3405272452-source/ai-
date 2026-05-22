@@ -238,6 +238,18 @@ export const gameDockGroups: GameNavGroup[] = [
     title: '玩家服务',
     scenes: [
       {
+        id: 'simulation-list',
+        sceneLabel: '天道模拟',
+        href: '/game/simulation',
+        expandedDockLabel: '🌌 天道模拟',
+      },
+      {
+        id: 'simulation-import',
+        sceneLabel: '小说导入',
+        href: '/game/simulation/import-novel',
+        expandedDockLabel: '📖 小说导入',
+      },
+      {
         id: 'redeem',
         sceneLabel: '兑换码',
         href: '/game/redeem',

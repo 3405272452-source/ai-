@@ -1,6 +1,6 @@
 import { defineConfig } from 'drizzle-kit';
 
-const databaseUrl = process.env.DATABASE_URL;
+const databaseUrl = process.env.DATABASE_URL || 'postgresql://localhost:5432/daoyou';
 
 if (!databaseUrl) {
   throw new Error('DATABASE_URL is required to run drizzle-kit');
